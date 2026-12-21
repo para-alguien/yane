@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Regalos para Jane 🎁</title>
+<meta name="claude:search" content="Escena 3D interactiva con un fantasma simpático y cinco regalos que se pueden tocar. Cada regalo hace algo gracioso: confeti, giros y sonidos. Es una broma con un susto sorpresa al final.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:#1a1040;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff}
+canvas{display:block;position:fixed;inset:0;touch-action:none}
+#ui{position:fixed;left:0;right:0;top:0;text-align:center;padding:16px;pointer-events:none;padding-top:calc(16px + env(safe-area-inset-top,0px))}
+h1{margin:0;font-size:clamp(22px,5vw,38px);text-shadow:0 3px 0 #6c3bd6}
+#hint{margin-top:8px;font-size:clamp(15px,3.5vw,20px);opacity:.95;min-height:28px}
+#cnt{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,0px));left:0;right:0;text-align:center;font-size:18px;pointer-events:none}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+#end{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,0,20,.88);text-align:center;padding:24px}
+#end h2{font-size:clamp(30px,8vw,64px);margin:0 0 10px;color:#ffd93b}
+#end p{font-size:20px;margin:0 0 24px}
+button{font:inherit;font-size:20px;padding:12px 28px;border:0;border-radius:30px;background:#ffd93b;color:#2a1050;cursor:pointer;font-weight:700}
+@keyframes fl{0%{opacity:1}100%{opacity:0}}
+</style>
+</head>
+<body>
+<div id="ui"><h1>🎁 Hola Jane 🎁</h1><div id="hint">Toca los regalos para ver qué pasa…</div></div>
+<div id="cnt">Regalos abiertos: 0 / 5</div>
+<div id="flash"></div>
+<div id="end"><h2>¡TE CACHÉ, JANE! 😂</h2><button id="again">Otra vez</button></div>
+<script>window.onerror=function(m,s,l){var d=document.createElement('div');d.style.cssText='position:fixed;left:8px;right:8px;bottom:60px;background:#900;color:#fff;padding:8px;font:13px monospace;z-index:9;border-radius:8px';d.textContent='Error: '+m+' (linea '+l+')';document.body.appendChild(d)}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const ren=new THREE.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.setSize(innerWidth,innerHeight);
+document.body.prepend(ren.domElement);
+const sc=new THREE.Scene();sc.background=new THREE.Color(0x1a1040);sc.fog=new THREE.Fog(0x1a1040,12,40);
+const cam=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,100);
+const camHome=new THREE.Vector3(0,2.8,9.5);cam.position.copy(camHome);cam.lookAt(0,1.4,0);sc.add(cam);
+const amb=new THREE.AmbientLight(0xffffff,.75);sc.add(amb);
+const sun=new THREE.PointLight(0xffd9a0,1.1,60);sun.position.set(4,9,6);sc.add(sun);
+const gnd=new THREE.Mesh(new THREE.CircleGeometry(22,48),new THREE.MeshStandardMaterial({color:0x3a2a7a}));
+gnd.rotation.x=-Math.PI/2;sc.add(gnd);
+const sp=new Float32Array(900);for(let i=0;i<900;i++)sp[i]=(Math.random()-.5)*60+(i%3==1?20:0);
+sc.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(sp,3)),new THREE.PointsMaterial({color:0xffffff,size:.12})));
+
+// Fantasma
+const ghost=new THREE.Group();
+const wm=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.4});
+const gHead=new THREE.Mesh(new THREE.SphereGeometry(1,32,24),wm);gHead.position.y=1.5;
+const bod=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1.3,32),wm);bod.position.y=.85;
+ghost.add(gHead,bod);
+for(let i=0;i<6;i++){const a=i/6*Math.PI*2;const b=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),wm);b.position.set(Math.cos(a)*.7,.2,Math.sin(a)*.7);ghost.add(b)}
+const eyes=new THREE.Group();
+[-.38,.38].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(.17,16,12),new THREE.MeshBasicMaterial({color:0x111111}));e.position.set(x,1.65,.9);e.scale.z=.5;eyes.add(e)});
+ghost.add(eyes);
+const mouth=new THREE.Mesh(new THREE.SphereGeometry(.2,16,12),new THREE.MeshBasicMaterial({color:0x330000}));mouth.position.set(0,1.25,.93);mouth.scale.set(1.2,.8,.4);ghost.add(mouth);
+[-.62,.62].forEach(x=>{const c=new THREE.Mesh(new THREE.SphereGeometry(.15,12,8),new THREE.MeshBasicMaterial({color:0xff9ec7}));c.position.set(x,1.35,.8);c.scale.z=.4;ghost.add(c)});
+ghost.position.set(0,0,0);sc.add(ghost);
+
+// Regalos
+const cols=[0xff5b8a,0x3bc9ff,0x7dff6b,0xffb23b,0xff2222];
+const gifts=[];
+cols.forEach((c,i)=>{
+  const g=new THREE.Group(),last=i==4;
+  const box=new THREE.Mesh(new THREE.BoxGeometry(1.2,1.2,1.2),new THREE.MeshStandardMaterial({color:c,emissive:last?0x550000:0,roughness:.5}));
+  const rm=new THREE.MeshStandardMaterial({color:0xffffff});
+  const r1=new THREE.Mesh(new THREE.BoxGeometry(1.25,1.25,.2),rm),r2=new THREE.Mesh(new THREE.BoxGeometry(.2,1.25,1.25),rm);
+  const bow=new THREE.Mesh(new THREE.SphereGeometry(.28,12,8),rm);bow.position.y=.7;bow.scale.y=.6;
+  g.add(box,r1,r2,bow);
+  const a=(i-2)*.62;
+  g.userData={id:i,open:false,bx:Math.sin(a)*6,bz:3.2-Math.cos(a)*1.8+(i==2?.6:0),hop:0};
+  g.position.set(g.userData.bx,.6,g.userData.bz);g.userData.box=box;
+  sc.add(g);gifts.push(g);
+});
+
+// Monstruo (hijo de la cámara)
+const mon=new THREE.Group();
+const hm=new THREE.MeshStandardMaterial({color:0x8b0000,emissive:0x330000,roughness:.7});
+mon.add(new THREE.Mesh(new THREE.SphereGeometry(1.4,32,24),hm));
+[-.6,.6].forEach(x=>{
+  const e=new THREE.Mesh(new THREE.SphereGeometry(.42,20,16),new THREE.MeshBasicMaterial({color:0xffffee}));e.position.set(x,.5,1.05);mon.add(e);
+  const p=new THREE.Mesh(new THREE.SphereGeometry(.1,12,8),new THREE.MeshBasicMaterial({color:0}));p.position.set(x,.5,1.45);mon.add(p);
+  const h=new THREE.Mesh(new THREE.ConeGeometry(.3,1,12),new THREE.MeshStandardMaterial({color:0x220000}));h.position.set(x*1.3,1.5,0);h.rotation.z=-x*.4;mon.add(h);
+});
+const mo=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({color:0}));mo.position.set(0,-.5,.85);mo.scale.set(.95,.6,.5);mon.add(mo);
+const tm=new THREE.MeshBasicMaterial({color:0xfff6d0});
+for(let i=0;i<7;i++){const x=(i-3)*.26;
+  const t=new THREE.Mesh(new THREE.ConeGeometry(.1,.4,8),tm);t.position.set(x,-.15,1.25);t.rotation.x=Math.PI;mon.add(t);
+  const u=new THREE.Mesh(new THREE.ConeGeometry(.1,.35,8),tm);u.position.set(x,-.85,1.25);mon.add(u)}
+const rl=new THREE.PointLight(0xff0000,3,12);rl.position.set(0,0,2);mon.add(rl);
+mon.visible=false;mon.position.z=-14;cam.add(mon);
+
+// Audio
+let AC;const ac=()=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state=='suspended')AC.resume()}catch(e){}return AC};
+function tone(f,d,type='sine',f2,vol=.25){try{const c=ac(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime;
+  o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+d)}catch(e){}}
+function noiseBuf(c,d){const b=c.createBuffer(1,c.sampleRate*d,c.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;return b}
+function creep(){try{const c=ac(),t=c.currentTime;
+  [0,.28,.62,.9].forEach(d=>{const o=c.createOscillator(),g=c.createGain();o.frequency.setValueAtTime(70,t+d);o.frequency.exponentialRampToValueAtTime(35,t+d+.18);g.gain.setValueAtTime(.9,t+d);g.gain.exponentialRampToValueAtTime(.001,t+d+.22);o.connect(g);g.connect(c.destination);o.start(t+d);o.stop(t+d+.25)});
+  const w=c.createOscillator(),wg=c.createGain();w.frequency.setValueAtTime(1800,t);w.frequency.exponentialRampToValueAtTime(3600,t+.95);wg.gain.setValueAtTime(.02,t);wg.gain.linearRampToValueAtTime(.12,t+.9);w.connect(wg);wg.connect(c.destination);w.start(t);w.stop(t+1)}catch(e){}}
+function screamNew(){try{const c=ac(),t=c.currentTime,cv=new Float32Array(256);
+  for(let i=0;i<256;i++)cv[i]=Math.tanh((i/128-1)*10);
+  const ws=c.createWaveShaper();ws.curve=cv;const m=c.createGain();
+  m.gain.setValueAtTime(.8,t);m.gain.setValueAtTime(.8,t+1.9);m.gain.exponentialRampToValueAtTime(.001,t+3.4);m.connect(ws);ws.connect(c.destination);
+  [[820,1.7],[1210,1.9],[1730,1.5],[2310,2.2],[3100,1.4]].forEach(([f,r],i)=>{
+    const o=c.createOscillator(),l=c.createOscillator(),lg=c.createGain();o.type='sawtooth';
+    o.frequency.setValueAtTime(f*.6,t);o.frequency.exponentialRampToValueAtTime(f*r,t+.25);o.frequency.exponentialRampToValueAtTime(f*(1+i*.07),t+2.2);
+    l.frequency.value=9+i*5;lg.gain.value=f*.12;l.connect(lg);lg.connect(o.frequency);o.connect(m);o.start(t);l.start(t);o.stop(t+3.4);l.stop(t+3.4)});
+  [440,466,622].forEach(f=>{const o=c.createOscillator(),g=c.createGain();o.type='square';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.5,t+2.5);g.gain.value=.25;o.connect(g);g.connect(m);o.start(t);o.stop(t+3.4)});
+  const n=c.createBufferSource();n.buffer=noiseBuf(c,3.4);const bp=c.createBiquadFilter();bp.type='bandpass';bp.Q.value=6;
+  bp.frequency.setValueAtTime(800,t);bp.frequency.exponentialRampToValueAtTime(5000,t+.4);bp.frequency.exponentialRampToValueAtTime(1500,t+2.8);
+  const ng=c.createGain();ng.gain.value=1.3;n.connect(bp);bp.connect(ng);ng.connect(m);n.start(t);
+  const b=c.createOscillator(),bg=c.createGain();b.frequency.setValueAtTime(110,t);b.frequency.exponentialRampToValueAtTime(25,t+.8);bg.gain.setValueAtTime(1.6,t);bg.gain.exponentialRampToValueAtTime(.001,t+1);b.connect(bg);bg.connect(c.destination);b.start(t);b.stop(t+1);
+  const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=320;lp.connect(c.destination);
+  [55,58.3].forEach(f=>{const o=c.createOscillator(),g=c.createGain();o.type='sawtooth';o.frequency.value=f;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.7,t+.6);g.gain.exponentialRampToValueAtTime(.001,t+4);o.connect(g);g.connect(lp);o.start(t);o.stop(t+4)})
+  }catch(e){}}
+function scream(){try{const c=ac(),t=c.currentTime,g=c.createGain(),ws=c.createWaveShaper(),cv=new Float32Array(256);
+  for(let i=0;i<256;i++)cv[i]=Math.tanh((i/128-1)*8);ws.curve=cv;
+  g.gain.setValueAtTime(1,t);g.gain.setValueAtTime(1,t+1.4);g.gain.exponentialRampToValueAtTime(.001,t+2.2);g.connect(ws);ws.connect(c.destination);
+  [500,780,1130,1500].forEach(f=>{const o=c.createOscillator(),l=c.createOscillator(),lg=c.createGain();
+    o.type='sawtooth';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*1.5,t+.35);
+    l.frequency.value=14;lg.gain.value=f*.08;l.connect(lg);lg.connect(o.frequency);o.connect(g);o.start(t);l.start(t);o.stop(t+2.2);l.stop(t+2.2)});
+  const b=c.createOscillator(),bg=c.createGain();b.frequency.setValueAtTime(90,t);b.frequency.exponentialRampToValueAtTime(30,t+.5);
+  bg.gain.setValueAtTime(1.2,t);bg.gain.exponentialRampToValueAtTime(.001,t+.7);b.connect(bg);bg.connect(c.destination);b.start(t);b.stop(t+.7)}catch(e){}}
+
+// Confeti
+const conf=[];
+function boom(p){for(let i=0;i<70;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.02),new THREE.MeshBasicMaterial({color:new THREE.Color().setHSL(Math.random(),1,.6)}));
+  m.position.copy(p);m.userData={v:new THREE.Vector3((Math.random()-.5)*6,Math.random()*7+2,(Math.random()-.5)*6),life:2.2};sc.add(m);conf.push(m)}}
+
+// Estado
+let spin=0,inflate=0,dance=0,scareT=-1,opened=0,mx=0,my=0,shake=0;
+const msgs=["¡BOING! El fantasma se mareó 😵","¡Confeti! 🎉 Eres la mejor, Jane","¡Se infló el fantasma! 🎈 Está ofendido","¡Todos bailan! 💃 (y alguien soltó un pedito)","…"];
+function open(g){
+  const d=g.userData;if(d.open||scareT>=0)return;d.open=true;opened++;d.hop=.6;
+  $('cnt').textContent='Regalos abiertos: '+opened+' / 5';
+  $('hint').textContent=d.id<4?msgs[d.id]:'';
+  if(d.id==0){spin=1.2;tone(300,.4,'sine',900)}
+  if(d.id==1){boom(g.position);[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.25,'triangle'),i*90))}
+  if(d.id==2){inflate=1.4;tone(1200,.5,'square',200,.15)}
+  if(d.id==3){dance=3;tone(110,.5,'sawtooth',50,.3)}
+  if(d.id==4)scare();
+  if(d.id==3)setTimeout(()=>{if(scareT<0)$('hint').textContent='Ese regalo rojo dice "NO LO TOQUES"… 👀'},3200);
+}
+function scare(){
+  $('hint').textContent='';$('ui').style.opacity=0;$('cnt').style.opacity=0;
+  amb.intensity=.04;sun.intensity=0;sc.background.set(0x000000);sc.fog.color.set(0x000000);
+  setTimeout(()=>{scareT=0;mon.visible=true;mon.position.z=-14;scream();
+    if(navigator.vibrate)navigator.vibrate([200,80,300]);
+    const f=$('flash');f.style.background='#fff';f.style.animation='none';void f.offsetWidth;f.style.animation='fl .5s forwards'},900);
+  setTimeout(()=>{if(scareT<0)scareT=-2},900);
+  scareT=-2;
+}
+function reset(){
+  scareT=-1;mon.visible=false;amb.intensity=.75;sun.intensity=1.1;sc.background.set(0x1a1040);sc.fog.color.set(0x1a1040);
+  gifts.forEach(g=>g.userData.open=false);opened=0;cam.position.copy(camHome);cam.lookAt(0,1.4,0);
+  $('ui').style.opacity=1;$('cnt').style.opacity=1;$('cnt').textContent='Regalos abiertos: 0 / 5';
+  $('hint').textContent='Toca los regalos para ver qué pasa…';$('end').style.display='none';
+}
+$('again').onclick=reset;
+
+const ray=new THREE.Raycaster();
+addEventListener('pointerdown',e=>{
+  ac();if(scareT!=-1)return;
+  ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),cam);
+  const h=ray.intersectObjects(gifts,true)[0];
+  if(h){let o=h.object;while(o&&o.userData.id===undefined)o=o.parent;if(o)open(o)}
+  else{tone(700,.15,'sine',1200,.15);spin=Math.max(spin,.5)}
+});
+addEventListener('pointermove',e=>{mx=e.clientX/innerWidth*2-1;my=-(e.clientY/innerHeight)*2+1});
+addEventListener('resize',()=>{ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()});
+
+const clk=new THREE.Clock();
+(function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(clk.getDelta(),.05),t=clk.elapsedTime;
+  // fantasma
+  let s=1;
+  if(inflate>0){inflate-=dt;s=1+Math.sin(Math.min(inflate/1.4,1)*Math.PI)*.9}
+  ghost.scale.setScalar(s);
+  ghost.position.y=Math.sin(t*2)*.15+(s-1)*.3;
+  if(spin>0){spin-=dt;ghost.rotation.y+=dt*22}else{ghost.rotation.y+=((mx*.7)-ghost.rotation.y)*.1}
+  ghost.rotation.x=-my*.15;
+  eyes.scale.y=(t%3.5)<.12?.1:1;
+  mouth.scale.y=.8+Math.abs(Math.sin(t*3))*.3;
+  // regalos
+  if(dance>0)dance-=dt;
+  gifts.forEach((g,i)=>{const d=g.userData;
+    let y=.6+Math.sin(t*2+i)*.08;
+    if(d.hop>0){d.hop-=dt;y+=Math.sin(d.hop/.6*Math.PI)*1.2}
+    if(dance>0){y+=Math.abs(Math.sin(t*9+i))*.9;g.rotation.y=Math.sin(t*8+i)*.6}
+    g.position.y=y;
+    if(d.id==4&&!d.open){g.position.x=d.bx+Math.sin(t*40)*.03;d.box.material.emissive.setRGB(.3+.3*Math.sin(t*5),0,0)}
+    if(d.open&&d.id<4)g.rotation.y+=dt*2;
+  });
+  // confeti
+  for(let i=conf.length-1;i>=0;i--){const m=conf[i],u=m.userData;u.v.y-=12*dt;m.position.addScaledVector(u.v,dt);m.rotation.x+=dt*8;m.rotation.y+=dt*6;u.life-=dt;
+    if(u.life<=0||m.position.y<0){sc.remove(m);conf.splice(i,1)}}
+  // susto
+  if(scareT>=0){
+    scareT+=dt;const k=Math.min(scareT/.2,1),e=1-Math.pow(1-k,3);
+    mon.position.z=-14+11.7*e;
+    mon.rotation.z=Math.sin(scareT*50)*.12;mon.rotation.x=Math.sin(scareT*37)*.08;
+    mon.scale.setScalar(1+Math.sin(scareT*30)*.06);
+    cam.position.set(camHome.x+(Math.random()-.5)*.5,camHome.y+(Math.random()-.5)*.5,camHome.z);
+    if(scareT>2.6&&$('end').style.display!='flex'){$('end').style.display='flex';scareT=-3}
+  }
+  if(scareT==-3)cam.position.copy(camHome);
+  if(scareT==-3){cam.lookAt(0,1.4,0)}else if(scareT<0){cam.position.x+=((mx*1.2)-cam.position.x+camHome.x)*.05;cam.lookAt(0,1.4,0)}
+  ren.render(sc,cam);
+})();
+</script>
+</body>
+</html>
